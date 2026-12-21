@@ -12,8 +12,22 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('events', function (Blueprint $table) {
-            $table->id();
+             $table->id();
+            $table->string('title');
+            $table->string('slug')->unique();
+            $table->string('category');
+            $table->text('description');
+            $table->string('venue');
+            $table->string('city');
+            $table->dateTime('event_date');
+            $table->string('image')->nullable();
+            $table->decimal('price', 10, 2);
+            $table->unsignedInteger('total_tickets');
+            $table->unsignedInteger('available_tickets');
+            $table->string('status')->default('published');
             $table->timestamps();
+            $table->index(['status', 'event_date']);
+            $table->index('category');
         });
     }
 
