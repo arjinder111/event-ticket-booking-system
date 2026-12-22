@@ -66,12 +66,21 @@
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
 
         @forelse($events as $event)
+        @php
+            $imageUrl = $event->image
+                ? (
+                    \Illuminate\Support\Str::startsWith($event->image, ['http://', 'https://'])
+                        ? $event->image
+                        : asset('storage/' . $event->image)
+                )
+                : 'https://placehold.co/800x500/1e1b4b/ffffff?text=Eventify';
+        @endphp
 
             <div class="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden hover:border-violet-500 transition">
 
-                <img src="{{ $event->image ?: 'https://placehold.co/800x500/1e1b4b/ffffff?text=Eventify' }}"
-                     alt="{{ $event->title }}"
-                     class="w-full h-56 object-cover">
+                <img src="{{ $imageUrl }}"
+                    alt="{{ $event->title }}"
+                    class="w-full h-56 object-cover">
 
                 <div class="p-6">
 

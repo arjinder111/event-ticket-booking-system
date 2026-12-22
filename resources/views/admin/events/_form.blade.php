@@ -55,30 +55,6 @@
     </div>
 
     <div>
-        <label class="block text-white mb-2">Ticket Price (₹)</label>
-        <input type="number" name="price" step="0.01" min="0"
-               value="{{ old('price', isset($event) ? $event->price : '') }}"
-               class="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white"
-               placeholder="Enter price">
-
-        @error('price')
-            <p class="text-red-400 text-sm mt-1">{{ $message }}</p>
-        @enderror
-    </div>
-
-    <div>
-        <label class="block text-white mb-2">Total Tickets</label>
-        <input type="number" name="total_tickets" min="1"
-               value="{{ old('total_tickets', isset($event) ? $event->total_tickets : '') }}"
-               class="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white"
-               placeholder="Enter total tickets">
-
-        @error('total_tickets')
-            <p class="text-red-400 text-sm mt-1">{{ $message }}</p>
-        @enderror
-    </div>
-
-    <div>
         <label class="block text-white mb-2">Event Status</label>
         <select name="status"
                 class="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white">

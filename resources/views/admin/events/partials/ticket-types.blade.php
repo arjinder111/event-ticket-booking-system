@@ -58,7 +58,7 @@
 
                     <div>
                         <label class="text-gray-300 text-sm">Total Quantity</label>
-                        <input type="number" name="ticket_types[{{ $index }}][quantity]"value="{{ data_get($ticket, 'quantity') }}" min="1" required class="w-full mt-2 bg-slate-900 border border-slate-600 rounded-lg p-3 text-white">
+                        <input type="number" name="ticket_types[{{ $index }}][quantity]" value="{{ data_get($ticket, 'quantity') }}" min="1" required class="w-full mt-2 bg-slate-900 border border-slate-600 rounded-lg p-3 text-white">
                     </div>
 
                     <div>

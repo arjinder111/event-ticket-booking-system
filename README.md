@@ -1,58 +1,257 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Eventify - Event Ticket Booking Website
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+This is my Laravel project for booking tickets for events. Customers can see events, select a ticket type, book tickets and pay using Razorpay test mode. Admin can manage events, ticket types, bookings, refunds and sales.
 
-## About Laravel
+## 1. Project Details
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Project name: Eventify
+- Backend: Laravel 13 / PHP 8.3+
+- Database: MySQL
+- Frontend: Blade and JavaScript
+- Payment: Razorpay Test Mode
+- Currency: INR
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## 2. Main Features
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Customer
 
-## Learning Laravel
+- Register and log in.
+- View published events.
+- Search events and filter by category.
+- View event details.
+- Select General, VIP or another ticket type.
+- Select ticket quantity.
+- Create a booking.
+- Pay through Razorpay test mode.
+- View booking details and ticket codes in My Bookings.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+### Admin
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- Admin pages are protected by role middleware.
+- Create, edit and manage events.
+- Add ticket types such as General and VIP.
+- Set ticket price, quantity and maximum tickets per order.
+- View customer bookings and booking details.
+- Search and filter bookings.
+- Manage refunds.
+- View sales summary for each event.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+### Booking and Payment
 
-## Agentic Development
+- Ticket price is taken from the database. The price sent by the browser is not used for payment calculation.
+- Ticket availability is checked on the server.
+- Database transactions and row locking are used when booking tickets.
+- A booking is held for 15 minutes.
+- Razorpay order and payment verification are handled by the Laravel application.
+- Payment signature, amount and currency are checked.
+- Webhook signature is checked before using the webhook data.
+- Tickets are created after successful payment. Each ticket has its own ticket code.
+- Expired bookings are handled by a scheduled command and the ticket quantity is released.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## 3. Requirements
+
+Please install these before starting:
+
+- PHP 8.3 or newer
+- Composer
+- MySQL
+- XAMPP or another local PHP server
+- Razorpay test account and test API keys
+
+## 4. Installation
+
+1. Download or clone this project and open the project folder in the terminal.
+2. Install PHP packages:
+
+   ```bash
+   composer install
+   ```
+
+3. Create the environment file. On Windows use:
+
+   ```bat
+   copy .env.example .env
+   ```
+
+4. Generate the application key:
+
+   ```bash
+   php artisan key:generate
+   ```
+
+5. Create a MySQL database in phpMyAdmin and add the database details in `.env`.
+6. Run database migrations:
+
+   ```bash
+   php artisan migrate
+   ```
+
+7. Run the demo seeder to create the admin account, customer account and sample events:
+
+   ```bash
+   php artisan db:seed --class=AdminUserSeeder
+   php artisan db:seed --class=EventSeeder
+   ```
+
+8. Create the storage link:
+
+   ```bash
+   php artisan storage:link
+   ```
+
+9. Start the website:
+
+   ```bash
+   php artisan serve
+   ```
+
+Open `http://127.0.0.1:8000` in your browser.
+
+For the queue worker, open another terminal in the project folder and run:
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+php artisan queue:work database --tries=5 --timeout=60
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Keep this terminal open while testing queued emails.
 
-## Contributing
+### Demo Seeder
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Run this command after migrations:
 
-## Code of Conduct
+```bash
+php artisan db:seed --class=DemoDataSeeder
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+The seeder creates:
 
-## Security Vulnerabilities
+- One admin user.
+- One customer user.
+- Three published demo events.
+- General and VIP/Premium ticket types for the demo events.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+The seeder can be run again. It uses fixed demo emails and event slugs, and it does not delete existing bookings or reset the inventory of existing demo ticket types. It sets the demo account passwords each time it runs.
 
-## License
+In this project, the `users.is_admin` column controls admin access:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- `is_admin = 1`: Admin user.
+- `is_admin = 0`: Customer user.
+
+## 5. Environment Settings
+
+Add your own local values in `.env`. Do not upload real keys or passwords to GitHub.
+
+Example settings:
+
+```env
+APP_NAME=Eventify
+APP_ENV=local
+APP_KEY=
+APP_DEBUG=true
+APP_URL=http://127.0.0.1:8000
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=event_ticket_booking_system
+DB_USERNAME=root
+DB_PASSWORD=
+
+QUEUE_CONNECTION=database
+MAIL_MAILER=log
+MAIL_FROM_ADDRESS="hello@eventify.test"
+MAIL_FROM_NAME="Eventify"
+
+RAZORPAY_KEY=rzp_test_your_key
+RAZORPAY_SECRET=your_test_secret
+RAZORPAY_WEBHOOK_SECRET=your_webhook_secret
+```
+
+The values above are examples. Use your own test keys. Never put live Razorpay keys in this file when sharing the project.
+
+If the `jobs` table is not present, create the queue table using Laravel's queue migration command and then run migrations. Do not create the same table again if it already exists.
+
+## 6. Razorpay Test Payment
+
+This project uses Razorpay, so Stripe CLI is not used.
+
+1. Open Razorpay Dashboard and switch to Test Mode.
+2. Copy the Test Key ID and Test Key Secret into `.env`.
+3. Create a webhook in the Razorpay Dashboard.
+4. Set the webhook URL to your public test URL followed by `/api/razorpay/webhook` (check the route in `routes/api.php` before using this path).
+5. Enter the same webhook secret in `.env` as `RAZORPAY_WEBHOOK_SECRET`.
+6. Enable the payment events handled by the project, such as `payment.captured` and `payment.failed`.
+7. For local testing, use a public HTTPS tunnel so Razorpay can reach your local application. A `127.0.0.1` URL cannot be reached by Razorpay.
+
+### Test Card
+
+Use Razorpay Test Mode only. One current domestic Visa test card shown in Razorpay's test integration guide is:
+
+- Card number: `4100 2800 0000 1007`
+- Expiry: Any future date
+- CVV: Any random CVV
+- On the mock bank page, choose the success option to complete the test payment.
+
+Razorpay also supports test UPI IDs such as `success@razorpay` for a successful test and `failure@razorpay` for a failed test, where UPI test mode is available.
+
+No real money is taken in Test Mode. Use the details from the official Razorpay test guide if the available test methods change:
+https://razorpay.com/docs/payments/payment-gateway/quick-integration/integration-steps/
+
+## 7. Queue Email
+
+The booking confirmation email is handled by a queued job. The queue worker must be running:
+
+```bash
+php artisan queue:work database --tries=5 --timeout=60
+```
+
+For local testing, `MAIL_MAILER=log` writes the email output to the Laravel log file:
+
+`storage/logs/laravel.log`
+
+This setting does not send a real email to the customer's inbox. To send real emails, configure a mail provider in `.env`.
+
+## 8. Scheduled Booking Expiry
+
+Pending bookings are held for 15 minutes. The expiry command releases the held ticket quantity when a booking is not paid in time.
+
+Run the scheduler during local testing using:
+
+```bash
+php artisan schedule:work
+```
+
+If the project uses a different expiry command name, check the commands registered by the application before running it manually.
+
+## 9. Test Accounts
+
+Run the demo seeder from Section 4 before using these accounts.
+
+**Admin account**
+
+- Email: `admin@eventify.test`
+- Password: `password`
+- Admin flag: `is_admin = 1`
+
+**Customer account**
+
+- Email: `customer@eventify.test`
+- Password: `password`
+- Admin flag: `is_admin = 0`
+
+These are local demo accounts only. Do not use these passwords on a live website. Running the demo seeder sets these demo account passwords again.
+
+## 10. Run Tests
+
+Run the Laravel tests with:
+
+```bash
+php artisan test
+```
+
+Please run the tests before submission and add the final test result here:
+
+- Tests passed: `[add number]`
+- Tests failed: `[add number]`
+
+

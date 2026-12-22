@@ -15,8 +15,16 @@
 </nav>
 
 <section class="max-w-7xl mx-auto px-6 py-12">
-
-    <img src="{{ $event->image ?: 'https://placehold.co/1200x500/1e1b4b/ffffff?text=Eventify' }}"
+ @php
+            $imageUrl = $event->image
+                ? (
+                    \Illuminate\Support\Str::startsWith($event->image, ['http://', 'https://'])
+                        ? $event->image
+                        : asset('storage/' . $event->image)
+                )
+                : 'https://placehold.co/800x500/1e1b4b/ffffff?text=Eventify';
+        @endphp
+    <img src="{{ $imageUrl }}"
          alt="{{ $event->title }}"
          class="w-full h-72 md:h-[450px] object-cover rounded-3xl">
 
