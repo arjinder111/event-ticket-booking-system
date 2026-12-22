@@ -75,8 +75,9 @@ class SendBookingConfirmationEmail implements ShouldQueue, ShouldBeUnique
                     );
                 }
 
-        Mail::to($booking->user->email)
-            ->send(new BookingConfirmationMail($booking));
+        Mail::mailer('smtp')
+        ->to($booking->user->email)
+        ->send(new BookingConfirmationMail($booking));
 
        
         Booking::whereKey($booking->id)

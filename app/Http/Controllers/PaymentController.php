@@ -559,35 +559,21 @@ private function handleRefundWebhook(array $payload, string $eventId)
     $currency = $refundEntity['currency'] ?? null;
     $refundStatus = $refundEntity['status'] ?? null;
 
-    if (
-        !$refundId ||
-        !$paymentId ||
-        !is_numeric($amount) ||
-        strtoupper((string) $currency) !== 'INR'
+    if (!$refundId || !$paymentId || !is_numeric($amount) || strtoupper((string) $currency) !== 'INR'
     ) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Invalid refund webhook payload.'
-        ], 400);
+        return response()->json(['success' => false,'message' => 'Invalid refund webhook payload.'], 400);
     }
 
-    $newStatus = match ($eventType) {
-        'refund.processed' => 'processed',
-        'refund.failed' => 'failed',
-        default => null,
+    $newStatus = match ($eventType) {'refund.processed' => 'processed','refund.failed' => 'failed',default => null,
     };
 
     if (!$newStatus || $refundStatus !== $newStatus) {
         return response()->json([
-            'success' => false,
-            'message' => 'Invalid refund status.'
+            'success' => false,'message' => 'Invalid refund status.'
         ], 400);
     }
 
-    // Find the exact local refund record.
-    $refund = Refund::with('booking')
-        ->where('razorpay_refund_id', $refundId)
-        ->first();
+    $refund = Refund::with('booking')->where('razorpay_refund_id', $refundId)->first();
 
     if (!$refund || !$refund->booking) {
 
@@ -596,7 +582,6 @@ private function handleRefundWebhook(array $payload, string $eventId)
             'event_id' => $eventId,
         ]);
 
-        // Return non-2xx so Razorpay can retry delivery.
         return response()->json([
             'success' => false,
             'message' => 'Local refund record not found. Retry required.'
@@ -609,8 +594,7 @@ private function handleRefundWebhook(array $payload, string $eventId)
         (float) $refund->amount * 100
     );
 
-    if (
-        $booking->razorpay_payment_id !== $paymentId ||
+    if ($booking->razorpay_payment_id !== $paymentId ||
         (int) $amount !== $expectedRefundAmount
     ) {
         Log::warning('Razorpay refund validation mismatch.', [
@@ -627,33 +611,15 @@ private function handleRefundWebhook(array $payload, string $eventId)
 
     try {
 
-        $result = DB::transaction(function () use (
-            $eventId,
-            $eventType,
-            $refund,
-            $newStatus
-        ) {
+        $result = DB::transaction(function () use ($eventId,$eventType,$refund,$newStatus) {
 
-            // Prevent duplicate event processing.
-            DB::table('razorpay_webhook_events')->insert([
-                'event_id' => $eventId,
-                'event_type' => $eventType,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::table('razorpay_webhook_events')->insert(['event_id' => $eventId,'event_type' => $eventType,'created_at' => now(),'updated_at' => now()]);
 
-            $lockedRefund = Refund::whereKey($refund->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedRefund = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
 
-            $lockedBooking = Booking::whereKey($refund->booking_id)
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedBooking = Booking::whereKey($refund->booking_id)->lockForUpdate()->firstOrFail();
 
-            // Never downgrade an already processed refund.
-            if (
-                $lockedRefund->status === 'processed' &&
-                $newStatus === 'failed'
+            if ($lockedRefund->status === 'processed' && $newStatus === 'failed'
             ) {
                 return 'already_processed';
             }
