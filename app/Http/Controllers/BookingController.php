@@ -87,7 +87,9 @@ class BookingController extends Controller
                               'total_amount_paise' => $totalPaise,
                                 'status' => 'pending',
                                 'payment_status' => 'unpaid',
-                                'expires_at' => now()->addMinutes(15),
+                                'expires_at' => now()->addMinutes(
+                                    (int) config('booking.hold_minutes', 15)
+                                ),
                         ]);
             });
 

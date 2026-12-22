@@ -11,6 +11,7 @@ use App\Models\Ticket;
 use Illuminate\Support\Str;
 use App\Jobs\SendBookingConfirmationEmail;
 use \Illuminate\Support\Facades\Log;
+use App\Models\Refund;
 
 class PaymentController extends Controller
 {
@@ -237,6 +238,7 @@ class PaymentController extends Controller
 
 
  
+    
     public function webhook(Request $request)
     {
         $webhookSecret = config('services.razorpay.webhook_secret');
@@ -251,23 +253,28 @@ class PaymentController extends Controller
             ], 400);
         }
 
-      
+        $rawBody = $request->getContent();
+
         $expectedSignature = hash_hmac(
             'sha256',
-            $request->getContent(),
+            $rawBody,
             $webhookSecret
         );
 
         if (!hash_equals($expectedSignature, $signature)) {
+            Log::warning('Invalid Razorpay webhook signature.', [
+                'event_id' => $eventId,
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid webhook signature.'
             ], 400);
         }
 
-        $payload = json_decode($request->getContent(), true);
+        $payload = json_decode($rawBody, true);
 
-        if (!is_array($payload)) {
+        if (!is_array($payload) || json_last_error() !== JSON_ERROR_NONE) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid webhook payload.'
@@ -276,12 +283,16 @@ class PaymentController extends Controller
 
         $eventType = $payload['event'] ?? null;
 
-        $payment = $payload['payload']['payment']['entity'] ?? [];
+        if (in_array($eventType, [
+            'refund.processed',
+            'refund.failed',
+        ], true)) {
+            return $this->handleRefundWebhook($payload, $eventId);
+        }
 
-        
         if (!in_array($eventType, [
             'payment.captured',
-            'payment.failed'
+            'payment.failed',
         ], true)) {
             return response()->json([
                 'success' => true,
@@ -289,12 +300,18 @@ class PaymentController extends Controller
             ]);
         }
 
+        $payment = $payload['payload']['payment']['entity'] ?? [];
+
         $orderId = $payment['order_id'] ?? null;
         $paymentId = $payment['id'] ?? null;
         $amount = $payment['amount'] ?? null;
         $currency = $payment['currency'] ?? null;
 
-        if (!$orderId || !$paymentId || !is_numeric($amount) || !$currency
+        if (
+            !$orderId ||
+            !$paymentId ||
+            !is_numeric($amount) ||
+            !$currency
         ) {
             return response()->json([
                 'success' => false,
@@ -302,35 +319,32 @@ class PaymentController extends Controller
             ], 400);
         }
 
-        $booking = Booking::where('razorpay_order_id', $orderId)->first();
+        $booking = Booking::where('razorpay_order_id', $orderId)
+            ->first();
 
         if (!$booking) {
-
-            Log::warning(
-                'Razorpay webhook received for unknown order.',
-                [
-                    'event_id' => $eventId,
-                    'order_id' => $orderId,
-                ]
-            );
+            Log::warning('Razorpay webhook booking not found.', [
+                'event_id' => $eventId,
+                'order_id' => $orderId,
+            ]);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Booking not found. Event logged for investigation.'
+                'message' => 'Booking not found. Event logged.'
             ]);
         }
 
         $expectedAmount = $this->getBookingAmountPaise($booking);
 
-        if ((int)$amount !== $expectedAmount ||  strtoupper($currency) !== 'INR') {
-            Log::warning(
-                'Razorpay webhook amount or currency mismatch.',
-                [
-                    'booking_id' => $booking->id,
-                    'event_id' => $eventId,
-                    'payment_id' => $paymentId,
-                ]
-            );
+        if (
+            (int) $amount !== $expectedAmount ||
+            strtoupper($currency) !== 'INR'
+        ) {
+            Log::warning('Razorpay payment amount or currency mismatch.', [
+                'booking_id' => $booking->id,
+                'event_id' => $eventId,
+                'payment_id' => $paymentId,
+            ]);
 
             return response()->json([
                 'success' => false,
@@ -360,37 +374,46 @@ class PaymentController extends Controller
 
         try {
 
-            $result = DB::transaction(function () use ($eventId,$eventType,$booking,$paymentId
+            $result = DB::transaction(function () use (
+                $eventId,
+                $eventType,
+                $booking,
+                $paymentId
             ) {
 
                 DB::table('razorpay_webhook_events')->insert([
                     'event_id' => $eventId,
-                   
                     'event_type' => $eventType,
-                        'created_at' => now(),
-                        'updated_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
 
-                $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+                $lockedBooking = Booking::whereKey($booking->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-                
-                if ($eventType === 'payment.failed') {
+                if ($lockedBooking->payment_status === 'refunded') {
+                    return 'already_refunded';
+                }
+
+                if ($lockedBooking->payment_status === 'paid') {
+
+                    if (
+                        $lockedBooking->razorpay_payment_id === $paymentId
+                    ) {
+                        $this->generateBookingTickets($lockedBooking);
+
+                        return 'already_paid';
+                    }
+
+                    return 'duplicate_payment';
+                }
+
+                        if ($eventType === 'payment.failed') {
                     return 'failed';
                 }
 
             
-                        if ($lockedBooking->payment_status === 'paid') {
-
-                                if (
-                                    $lockedBooking->razorpay_payment_id === $paymentId
-                                ) {
-                                    $this->generateBookingTickets($lockedBooking);
-
-                                return 'already_paid';
-                            }
-
-                            return 'duplicate_payment';
-                        }
                 if (
                     $lockedBooking->status !== 'pending' ||
                     (
@@ -398,15 +421,23 @@ class PaymentController extends Controller
                         now()->greaterThanOrEqualTo($lockedBooking->expires_at)
                     )
                 ) {
+
+                    
+                    $lockedBooking->update([
+                        'razorpay_payment_id' => $paymentId,
+                    ]);
+
                     return 'expired';
                 }
 
+            
                 $lockedBooking->update([
                     'status' => 'confirmed',
                     'payment_status' => 'paid',
                     'razorpay_payment_id' => $paymentId,
                 ]);
 
+            
                 $this->generateBookingTickets($lockedBooking);
 
                 return 'paid';
@@ -414,62 +445,62 @@ class PaymentController extends Controller
 
         } catch (\Illuminate\Database\QueryException $e) {
 
-        $driverCode = $e->errorInfo[1] ?? null;
+            $driverCode = $e->errorInfo[1] ?? null;
 
-        $isDuplicate = (int) $driverCode === 1062 ||
-            (string) $e->getCode() === '23505';
+            $isUniqueViolation =
+                (int) $driverCode === 1062 ||
+                (string) $e->getCode() === '23505';
 
-        $eventAlreadyExists = DB::table('razorpay_webhook_events')
-            ->where('event_id', $eventId)
-            ->exists();
+            $eventAlreadyExists = DB::table('razorpay_webhook_events')
+                ->where('event_id', $eventId)
+                ->exists();
 
-        if ($isDuplicate && $eventAlreadyExists) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Duplicate webhook ignored.'
-            ]);
+            if ($isUniqueViolation && $eventAlreadyExists) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Duplicate webhook ignored.'
+                ]);
+            }
+
+            throw $e;
         }
 
-        throw $e;
-    }
-
+    
         if (in_array($result, [
             'expired',
             'duplicate_payment'
         ], true)) {
 
-            Log::warning(
-                'Captured Razorpay payment needs reconciliation.',
-                [
-                    'booking_id' => $booking->id,
-                    'payment_id' => $paymentId,
-                    'event_id' => $eventId,
-                    'reason' => $result,
-                ]
-            );
+            Log::warning('Razorpay payment requires reconciliation.', [
+                'booking_id' => $booking->id,
+                'payment_id' => $paymentId,
+                'event_id' => $eventId,
+                'reason' => $result,
+            ]);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Payment captured but requires refund/reconciliation.'
+                'message' => 'Payment requires refund/reconciliation.'
             ]);
         }
-        
-        if (in_array($result, ['paid', 'already_paid'], true)) {
 
+    
+        if (in_array($result, ['paid', 'already_paid'], true)) {
             SendBookingConfirmationEmail::dispatch($booking->id)
                 ->afterCommit();
-
         }
 
         return response()->json([
             'success' => true,
             'message' => match ($result) {
                 'failed' => 'Failed payment event received. Booking remains pending.',
-                'already_paid' => 'Payment already processed. No duplicate tickets generated.',
-                default => 'Payment webhook processed successfully.',
+                'already_paid' => 'Payment already processed.',
+                'already_refunded' => 'Booking is already refunded.',
+                default => 'Webhook processed successfully.',
             }
         ]);
     }
+
 
     private function getBookingAmountPaise(Booking $booking): int
     {
@@ -514,6 +545,190 @@ class PaymentController extends Controller
                 ]);
         }
     }
+
+
+private function handleRefundWebhook(array $payload, string $eventId)
+{
+    $eventType = $payload['event'] ?? null;
+
+    $refundEntity = $payload['payload']['refund']['entity'] ?? [];
+
+    $refundId = $refundEntity['id'] ?? null;
+    $paymentId = $refundEntity['payment_id'] ?? null;
+    $amount = $refundEntity['amount'] ?? null;
+    $currency = $refundEntity['currency'] ?? null;
+    $refundStatus = $refundEntity['status'] ?? null;
+
+    if (
+        !$refundId ||
+        !$paymentId ||
+        !is_numeric($amount) ||
+        strtoupper((string) $currency) !== 'INR'
+    ) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Invalid refund webhook payload.'
+        ], 400);
+    }
+
+    $newStatus = match ($eventType) {
+        'refund.processed' => 'processed',
+        'refund.failed' => 'failed',
+        default => null,
+    };
+
+    if (!$newStatus || $refundStatus !== $newStatus) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Invalid refund status.'
+        ], 400);
+    }
+
+    // Find the exact local refund record.
+    $refund = Refund::with('booking')
+        ->where('razorpay_refund_id', $refundId)
+        ->first();
+
+    if (!$refund || !$refund->booking) {
+
+        Log::warning('Razorpay refund record not found.', [
+            'refund_id' => $refundId,
+            'event_id' => $eventId,
+        ]);
+
+        // Return non-2xx so Razorpay can retry delivery.
+        return response()->json([
+            'success' => false,
+            'message' => 'Local refund record not found. Retry required.'
+        ], 500);
+    }
+
+    $booking = $refund->booking;
+
+    $expectedRefundAmount = (int) round(
+        (float) $refund->amount * 100
+    );
+
+    if (
+        $booking->razorpay_payment_id !== $paymentId ||
+        (int) $amount !== $expectedRefundAmount
+    ) {
+        Log::warning('Razorpay refund validation mismatch.', [
+            'refund_id' => $refundId,
+            'booking_id' => $booking->id,
+            'event_id' => $eventId,
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Refund amount or payment ID mismatch.'
+        ], 400);
+    }
+
+    try {
+
+        $result = DB::transaction(function () use (
+            $eventId,
+            $eventType,
+            $refund,
+            $newStatus
+        ) {
+
+            // Prevent duplicate event processing.
+            DB::table('razorpay_webhook_events')->insert([
+                'event_id' => $eventId,
+                'event_type' => $eventType,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $lockedRefund = Refund::whereKey($refund->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedBooking = Booking::whereKey($refund->booking_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Never downgrade an already processed refund.
+            if (
+                $lockedRefund->status === 'processed' &&
+                $newStatus === 'failed'
+            ) {
+                return 'already_processed';
+            }
+
+            $lockedRefund->update([
+                'status' => $newStatus,
+                'processed_at' => $newStatus === 'processed'
+                    ? now()
+                    : null,
+                'failure_reason' => $newStatus === 'failed'
+                    ? 'Razorpay reported refund failure.'
+                    : null,
+            ]);
+
+          
+            if ($newStatus === 'processed') {
+
+                $processedAmountPaise = (int) $lockedBooking
+                    ->refunds()
+                    ->where('status', 'processed')
+                    ->selectRaw(
+                        'COALESCE(SUM(ROUND(amount * 100)), 0) AS total'
+                    )
+                    ->value('total');
+
+                $bookingAmountPaise = $lockedBooking->total_amount_paise !== null
+                    ? (int) $lockedBooking->total_amount_paise
+                    : (int) round(
+                        (float) $lockedBooking->total_amount * 100
+                    );
+
+                if ($processedAmountPaise >= $bookingAmountPaise) {
+
+                    $lockedBooking->update([
+                        'payment_status' => 'refunded',
+                    ]);
+                }
+            }
+
+            return $newStatus;
+        });
+
+    } catch (\Illuminate\Database\QueryException $e) {
+
+        $driverCode = $e->errorInfo[1] ?? null;
+
+        $isUniqueViolation =
+            (int) $driverCode === 1062 ||
+            (string) $e->getCode() === '23505';
+
+        $eventAlreadyExists = DB::table('razorpay_webhook_events')
+            ->where('event_id', $eventId)
+            ->exists();
+
+        if ($isUniqueViolation && $eventAlreadyExists) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Duplicate refund webhook ignored.'
+            ]);
+        }
+
+        throw $e;
+    }
+
+    return response()->json([
+        'success' => true,
+        'message' => match ($result) {
+            'processed' => 'Refund processed successfully.',
+            'failed' => 'Refund failure recorded.',
+            'already_processed' => 'Refund was already processed.',
+            default => 'Refund webhook handled.',
+        }
+    ]);
+}
+
 
 
 
