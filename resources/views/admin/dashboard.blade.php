@@ -10,25 +10,25 @@
 
     <div style="background:white;padding:25px;border-radius:12px;">
         <h3>Total Events</h3>
-        <h1 style="color:#2563eb;">0</h1>
+        <h1 style="color:#2563eb;">{{$totalEvents}}</h1>
         <p>All Events</p>
     </div>
 
     <div style="background:white;padding:25px;border-radius:12px;">
         <h3>Total Bookings</h3>
-        <h1 style="color:#16a34a;">0</h1>
+        <h1 style="color:#16a34a;">{{$totalBookings}}</h1>
         <p>All Bookings</p>
     </div>
 
     <div style="background:white;padding:25px;border-radius:12px;">
         <h3>Total Users</h3>
-        <h1 style="color:#9333ea;">0</h1>
+        <h1 style="color:#9333ea;">{{$totalUsers}}</h1>
         <p>Registered Users</p>
     </div>
 
     <div style="background:white;padding:25px;border-radius:12px;">
         <h3>Total Revenue</h3>
-        <h1 style="color:#ea580c;">₹0</h1>
+        <h1 style="color:#ea580c;">₹{{$totalRevenue}}</h1>
         <p>Total Payments</p>
     </div>
 

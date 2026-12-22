@@ -137,7 +137,7 @@ In this project, the `users.is_admin` column controls admin access:
 - `is_admin = 1`: Admin user.
 - `is_admin = 0`: Customer user.
 
-## 5. Environment Settings
+# 5. Environment Settings
 
 Add your own local values in `.env`. Do not upload real keys or passwords to GitHub.
 
@@ -153,7 +153,7 @@ APP_URL=http://127.0.0.1:8000
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=event_ticket_booking_system
+DB_DATABASE=event_ticket_booking
 DB_USERNAME=root
 DB_PASSWORD=
 
@@ -229,14 +229,14 @@ Run the demo seeder from Section 4 before using these accounts.
 
 **Admin account**
 
-- Email: `admin@eventify.test`
-- Password: `password`
+- Email: `admin@gmail.com`
+- Password: `123456789`
 - Admin flag: `is_admin = 1`
 
 **Customer account**
 
-- Email: `customer@eventify.test`
-- Password: `password`
+- Email: `customer@gamil.com`
+- Password: `123456789`
 - Admin flag: `is_admin = 0`
 
 These are local demo accounts only. Do not use these passwords on a live website. Running the demo seeder sets these demo account passwords again.
