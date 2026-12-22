@@ -25,12 +25,6 @@
         <p>Manage your reservations.</p>
     </a>
 
-    <a href="{{ route('profile.edit') }}"
-       style="background:white;padding:25px;border-radius:12px;text-decoration:none;color:#172033;">
-        <h3>👤 My Profile</h3>
-        <p>Update your account details.</p>
-    </a>
-
 </div>
 
 @endsection
